@@ -13,7 +13,7 @@ def train_plant_agent():
     GRANULARITY_TEMP = 2  # קפיצות של 2 מעלות (למשל: 20, 22, 24...)
     GRANULARITY_HUMID = 10  # קפיצות של 10 אחוז לחות (למשל: 50, 60, 70...)
 
-    NUM_ACTIONS = 10  # מספר דרגות פתיחת פיוניות
+    NUM_ACTIONS = 50  # מספר דרגות פתיחת פיוניות
 
     # שם הקובץ החדש שיצרנו עם הטמפרטורה
     input_file = os.path.join("data", "tomato_mdp_ready_with_temp_humidity.parquet")
@@ -29,7 +29,7 @@ def train_plant_agent():
         return
 
     # --- סינון לפי סוג קרקע ---
-    target_soil = 'soil'  # todo change by the soil we want ('soil' / 'sand')
+    target_soil = 'sand'  # todo change by the soil we want ('soil' / 'sand')
     print(f"Filtering data for soil type: '{target_soil}'...")
 
     if 'soil_type' in df.columns:
