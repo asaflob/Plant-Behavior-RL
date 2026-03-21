@@ -3,8 +3,11 @@ import numpy as np
 import os
 from MDP import PlantMDP
 import pickle
-import matplotlib.pyplot as plt  # <--- הוספנו את ספריית הציור
+import matplotlib.pyplot as plt
 from q_learning_algo import q_learning
+from sklearn.preprocessing import MinMaxScaler
+from sklearn.cluster import KMeans
+
 
 def train_plant_agent():
     # ==============================================================================
@@ -85,10 +88,10 @@ def train_plant_agent():
             'bounds': (df['avg_humidity'].min(), df['avg_humidity'].max()),
             'granularity': GRANULARITY_HUMID
         },
-        # 'avg_par': {
-        #     'bounds': (df['avg_par'].min(), df['avg_par'].max()),
-        #     'granularity': GRANULARITY_PAR
-        # }
+        'avg_par': {
+            'bounds': (df['avg_par'].min(), df['avg_par'].max()),
+            'granularity': GRANULARITY_PAR
+        }
     }
 
     mdp_model = PlantMDP(
@@ -223,3 +226,29 @@ def train_plant_agent():
 
 if __name__ == "__main__":
     train_plant_agent()
+    # input_file = os.path.join("data", "tomato_mdp_final_filtered.parquet")
+    #
+    # # קריאת הנתונים
+    # df = pd.read_parquet(input_file)
+    #
+    # # 1. שליפת המשקל המקסימלי
+    # max_start = df['start_weight'].max()
+    # max_end = df['end_weight'].max()
+    # max_weight = max(max_start, max_end)
+    #
+    # # 2. שליפת מקסימום טמפרטורה
+    # max_temp = df['avg_temp'].max()
+    #
+    # # 3. שליפת מקסימום לחות
+    # max_humidity = df['avg_humidity'].max()
+    #
+    # # 4. שליפת מקסימום אור (PAR)
+    # max_par = df['avg_par'].max()
+    #
+    # # הדפסות מסודרות
+    # print("=== Maximum Values in Dataset ===")
+    # print(f"Maximum Weight: {max_weight:.2f} grams")
+    # print(f"Maximum Temperature: {max_temp:.2f} °C")
+    # print(f"Maximum Humidity: {max_humidity:.2f} %")
+    # print(f"Maximum PAR (Light): {max_par:.2f} PPFD")
+    # print("=================================")
