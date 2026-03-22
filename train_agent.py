@@ -1,7 +1,7 @@
 import pandas as pd
 import numpy as np
 import os
-from MDP import PlantMDP
+from MDP_cluster import PlantMDPCluster
 import pickle
 import matplotlib.pyplot as plt
 from q_learning_algo import q_learning
@@ -13,11 +13,6 @@ def train_plant_agent():
     # ==============================================================================
     # 0. הגדרות (Configuration)
     # ==============================================================================
-    # הגדרת הרזולוציה לכל מימד בנפרד
-    GRANULARITY_WEIGHT = 5
-    GRANULARITY_TEMP = 2
-    GRANULARITY_HUMID = 10
-    GRANULARITY_PAR = 100
 
     NUM_ACTIONS = 50
 
@@ -58,16 +53,6 @@ def train_plant_agent():
     df['action_discrete'] = pd.cut(df['stomatal_opening'], bins=NUM_ACTIONS, labels=False)
 
     # ============================================================
-    # === תהליך הדיסקרטיזציה (Discretization / Rounding) ===
-    # ============================================================
-    print("Rounding data to grid...")
-    df['start_weight'] = (df['start_weight'] / GRANULARITY_WEIGHT).round() * GRANULARITY_WEIGHT
-    df['end_weight'] = (df['end_weight'] / GRANULARITY_WEIGHT).round() * GRANULARITY_WEIGHT
-    df['avg_temp'] = (df['avg_temp'] / GRANULARITY_TEMP).round() * GRANULARITY_TEMP
-    df['avg_humidity'] = (df['avg_humidity'] / GRANULARITY_HUMID).round() * GRANULARITY_HUMID
-    df['avg_par'] = (df['avg_par'] / GRANULARITY_PAR).round() * GRANULARITY_PAR
-
-    # ============================================================
     # === Normalization + K-Means ===
     # ============================================================
 
@@ -82,14 +67,14 @@ def train_plant_agent():
 
     ###########################################
     print("Generating Elbow Method plot to justify the number of states...")
-    k_values_to_test = [100, 300, 500, 1000, 1500, 2000, 2500, 3000]
+    k_values_to_test = [10, 20, 50, 100, 150, 200, 300, 400]#[700, 800, 900, 1000, 1500]
     inertias = []
 
     # בודקים כמה "טעות" יש בכל בחירה של מספר מצבים
     for k in k_values_to_test:
         temp_kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
         temp_kmeans.fit(df_normalized)
-        inertias.append(temp_kmeans.inertia_)#todo understand the meaning here
+        inertias.append(temp_kmeans.inertia_)
 
     # מציירים את הגרף ושומרים אותו
     plt.figure(figsize=(10, 6))
@@ -103,10 +88,11 @@ def train_plant_agent():
     plt.savefig(elbow_plot_filename, dpi=300)
     print(f"Saved Elbow plot as '{elbow_plot_filename}'. Look at this image to find the optimal NUM_STATES!")
     plt.close()
+
     ###########################################
 
     # ג. K-Means
-    NUM_STATES = 1000
+    NUM_STATES = 400
     kmeans = KMeans(n_clusters=NUM_STATES, random_state=42, n_init=10)
 
     # מקבלים לאיזה אשכול שייכת כל שורה
@@ -115,45 +101,17 @@ def train_plant_agent():
 
     df[state_cols] = centroids_real[cluster_labels]
 
-    # ============================================================
-    # הפתרון שלך: "Snap to Grid" של מרכזי הכובד
-    # ============================================================
-    print("Snapping K-Means centroids back to the original grid...")
-    df['start_weight'] = (df['start_weight'] / GRANULARITY_WEIGHT).round() * GRANULARITY_WEIGHT
-    df['avg_temp'] = (df['avg_temp'] / GRANULARITY_TEMP).round() * GRANULARITY_TEMP
-    df['avg_humidity'] = (df['avg_humidity'] / GRANULARITY_HUMID).round() * GRANULARITY_HUMID
-    df['avg_par'] = (df['avg_par'] / GRANULARITY_PAR).round() * GRANULARITY_PAR
-
     temp_file = "temp_data_for_training.parquet"
     df.to_parquet(temp_file)
 
     # ==============================================================================
     # 2. בניית המודל (MDP Construction)
     # ==============================================================================
-    print("Building MDP from data...")
+    print("Building MDP directly from K-Means states...")
 
-    state_config = {
-        'start_weight': {
-            'bounds': (df['start_weight'].min(), df['start_weight'].max()),
-            'granularity': GRANULARITY_WEIGHT
-        },
-        'avg_temp': {
-            'bounds': (df['avg_temp'].min(), df['avg_temp'].max()),
-            'granularity': GRANULARITY_TEMP
-        },
-        'avg_humidity': {
-            'bounds': (df['avg_humidity'].min(), df['avg_humidity'].max()),
-            'granularity': GRANULARITY_HUMID
-        },
-        'avg_par': {
-            'bounds': (df['avg_par'].min(), df['avg_par'].max()),
-            'granularity': GRANULARITY_PAR
-        }
-    }
-
-    mdp_model = PlantMDP(
+    mdp_model = PlantMDPCluster(  # <--- שימוש במחלקה החדשה
         data_path=temp_file,
-        state_map=state_config,
+        state_cols=state_cols,  # <--- מעבירים את רשימת העמודות! בלי bounds ו-granularity
         action_col='action_discrete',
         weight_col='start_weight'
     )
@@ -259,20 +217,15 @@ def train_plant_agent():
     # ==============================================================================
     # 6. שמירת המודל
     # ==============================================================================
-    model_filename = f"q_agent_{target_soil}_w{GRANULARITY_WEIGHT}_t{GRANULARITY_TEMP}_h{GRANULARITY_HUMID}_p{GRANULARITY_PAR}_actions_{NUM_ACTIONS}.pkl"
+    model_filename = f"q_agent_{target_soil}_kmeans_{NUM_STATES}_actions_{NUM_ACTIONS}.pkl"
     print(f"\nSaving model to {model_filename}...")
 
     model_data = {
         "q_table": Q_table,
         "soil_type": target_soil,
         "num_actions": NUM_ACTIONS,
-        "granularities": {
-            "weight": GRANULARITY_WEIGHT,
-            "temp": GRANULARITY_TEMP,
-            "humid": GRANULARITY_HUMID,
-            "par": GRANULARITY_PAR
-        },
-        "optimal_policy": {s: max(Q_table[s], key=Q_table[s].get) for s in mdp_model.states}
+        "clustering_method": "K-Means",
+        "num_states": NUM_STATES,"optimal_policy": {s: max(Q_table[s], key=Q_table[s].get) for s in mdp_model.states if Q_table[s]}
     }
 
     with open(model_filename, "wb") as f:
@@ -283,29 +236,3 @@ def train_plant_agent():
 
 if __name__ == "__main__":
     train_plant_agent()
-    # input_file = os.path.join("data", "tomato_mdp_final_filtered.parquet")
-    #
-    # # קריאת הנתונים
-    # df = pd.read_parquet(input_file)
-    #
-    # # 1. שליפת המשקל המקסימלי
-    # max_start = df['start_weight'].max()
-    # max_end = df['end_weight'].max()
-    # max_weight = max(max_start, max_end)
-    #
-    # # 2. שליפת מקסימום טמפרטורה
-    # max_temp = df['avg_temp'].max()
-    #
-    # # 3. שליפת מקסימום לחות
-    # max_humidity = df['avg_humidity'].max()
-    #
-    # # 4. שליפת מקסימום אור (PAR)
-    # max_par = df['avg_par'].max()
-    #
-    # # הדפסות מסודרות
-    # print("=== Maximum Values in Dataset ===")
-    # print(f"Maximum Weight: {max_weight:.2f} grams")
-    # print(f"Maximum Temperature: {max_temp:.2f} °C")
-    # print(f"Maximum Humidity: {max_humidity:.2f} %")
-    # print(f"Maximum PAR (Light): {max_par:.2f} PPFD")
-    # print("=================================")
