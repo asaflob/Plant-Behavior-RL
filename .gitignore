@@ -1,0 +1,23 @@
+# Virtual Environment
+venv/
+.venv/
+env/
+
+# Python compilation files
+__pycache__/
+*.py[cod]
+
+# Environment variables (secrets)
+.env
+
+# IDE settings (VSCode/Pycharm)
+.vscode/
+.idea/
+.DS_Store
+
+# Data files
+data/*
+!data/data_execution.py
+
+*.png
+*.pkl
